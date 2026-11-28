@@ -1,0 +1,6 @@
+# Reasonable untuned defaults for a first pilot run.
+k: 100
+alpha: 10.0
+lam: 1.0
+n_iters: 10
+verbose: true

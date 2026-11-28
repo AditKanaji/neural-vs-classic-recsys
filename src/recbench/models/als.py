@@ -48,6 +48,8 @@ def solve_rows(R: sp.csr_matrix, Y: np.ndarray, alpha: float, lam: float) -> np.
 
 
 class ALS(Recommender):
+    file_ext = ".npz"
+
     def __init__(self, k: int = 100, alpha: float = 10.0, lam: float = 1.0,
                  n_iters: int = 10, seed: int = 0, verbose: bool = False):
         self.k, self.alpha, self.lam = int(k), float(alpha), float(lam)
@@ -80,3 +82,17 @@ class ALS(Recommender):
 
     def score(self, X_in: sp.csr_matrix) -> np.ndarray:
         return self.fold_in(X_in) @ self.item_factors_.T
+
+    
+    def save(self, path) -> None:
+        """Save the learned item vectors and settings. Users are folded in at load time."""
+        np.savez(path, item_factors=self.item_factors_, k=self.k, alpha=self.alpha,
+                 lam=self.lam, n_iters=self.n_iters, seed=self.seed)
+
+    @classmethod
+    def load(cls, path) -> "ALS":
+        f = np.load(path)
+        model = cls(k=int(f["k"]), alpha=float(f["alpha"]), lam=float(f["lam"]),
+                    n_iters=int(f["n_iters"]), seed=int(f["seed"]))
+        model.item_factors_ = f["item_factors"]
+        return model

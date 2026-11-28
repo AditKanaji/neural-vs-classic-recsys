@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from .evaluate import evaluate
-from .models import build_model
+from .models import build_model, fit_model
 
 
 def sample_config(space: dict, rng: np.random.RandomState) -> dict:
@@ -61,7 +61,7 @@ def random_search(model_name: str, space: dict, data, n_trials: int, log_path: s
     for t in range(len(trials), n_trials):
         cfg = sample_config(space, rng)
         t0 = time.time()
-        model = build_model(model_name, **cfg).fit(data.X_train)
+        model = fit_model(build_model(model_name, **cfg), data)
         train_time = time.time() - t0
         t0 = time.time()
         metrics = evaluate(model, data.X_val_in, data.X_val_out)

@@ -1,0 +1,11 @@
+# Random-search space for Mult-VAE. Use the same number of trials as for ALS.
+hidden_dim: {choice: [300, 600, 900]}
+latent_dim: {choice: [100, 200, 400]}
+dropout: {uniform: [0.2, 0.7]}
+lr: {loguniform: [0.0003, 0.003]}
+beta_cap: {loguniform: [0.05, 1.0]}
+batch_size: 500
+n_epochs: 200
+anneal_steps: 200000
+patience: 30        # stop a trial after 30 epochs without improvement, to save time
+eval_every: 1

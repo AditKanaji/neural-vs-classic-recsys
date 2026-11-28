@@ -3,7 +3,8 @@ import scipy.sparse as sp
 
 from recbench.data import preprocess
 from recbench.evaluate import evaluate
-from recbench.models import ALS, Popularity
+from recbench.models.als import ALS
+from recbench.models.popularity import Popularity
 from recbench.models.als import solve_rows
 
 
@@ -32,3 +33,13 @@ def test_als_beats_popularity(synthetic_ratings):
     pop = evaluate(Popularity().fit(ds.X_train), ds.X_val_in, ds.X_val_out)
     als = evaluate(ALS(k=32, alpha=10, lam=1, n_iters=8).fit(ds.X_train), ds.X_val_in, ds.X_val_out)
     assert als["ndcg@100"] > pop["ndcg@100"] + 0.05
+
+
+
+def test_als_save_and_load(synthetic_ratings, tmp_path):
+    ds = preprocess(synthetic_ratings, n_heldout=300)
+    model = ALS(k=16, n_iters=2).fit(ds.X_train)
+    path = tmp_path / "als.npz"
+    model.save(path)
+    loaded = ALS.load(path)
+    assert np.allclose(model.score(ds.X_val_in[:20]), loaded.score(ds.X_val_in[:20]))

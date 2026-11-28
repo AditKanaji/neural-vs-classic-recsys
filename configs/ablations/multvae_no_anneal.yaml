@@ -1,0 +1,9 @@
+# Ablation: no KL annealing, beta fixed at 1 (a standard VAE). Other settings as configs/multvae.yaml.
+hidden_dim: 600
+latent_dim: 200
+dropout: 0.5
+lr: 0.001
+n_epochs: 200
+anneal: false
+beta_cap: 1.0
+verbose: true

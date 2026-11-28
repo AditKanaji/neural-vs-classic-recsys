@@ -1,0 +1,17 @@
+# Mult-VAE with the paper's settings: items -> 600 -> 200 -> 600 -> items, 200 epochs,
+# batch 500, Adam lr 1e-3, input dropout 0.5, beta annealed to 0.2 over 200k updates.
+# The weights from the epoch with the best validation NDCG@100 are kept.
+hidden_dim: 600
+latent_dim: 200
+dropout: 0.5
+lr: 0.001
+batch_size: 500
+n_epochs: 200
+beta_cap: 0.2
+anneal_steps: 200000
+anneal: true
+likelihood: multinomial
+variational: true
+patience: null      # null = always train all epochs (as in the paper)
+eval_every: 1
+verbose: true

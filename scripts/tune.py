@@ -1,58 +1,53 @@
-"""Random-search tuning on validation users, then (optionally) one final test evaluation.
+"""Random-search tuning on validation users.
 
-    python scripts/tune.py --model als --space configs/search/als.yaml --trials 30 --data data/processed/pilot
-    python scripts/tune.py --model multvae --space configs/search/multvae.yaml --trials 30 --final-test
+Single machine:
+    python scripts/tune.py --model als --space configs/search/als.yaml --trials 30 --final-test
 
-Re-running the same command resumes from the log instead of starting over.
+Split across machines (trials are independent): give each machine a worker name and seed,
+then merge with scripts/final_test.py once all logs are in results/tuning/:
+    python scripts/tune.py --model multvae --space configs/search/multvae.yaml --trials 10 --worker laptop --seed 0
+    python scripts/tune.py --model multvae --space configs/search/multvae.yaml --trials 10 --worker kaggle0 --seed 1
+
+Re-running the same command resumes from that worker's log instead of starting over.
 """
 import argparse
-import json
-import time
 from pathlib import Path
 
 import yaml
 
 from recbench.data import load_dataset
-from recbench.evaluate import evaluate
-from recbench.models import build_model, fit_model
-from recbench.tuning import best_trial, random_search
+from recbench.final import final_test
+from recbench.tuning import best_trial, log_path, random_search
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
     ap.add_argument("--space", required=True)
-    ap.add_argument("--trials", type=int, default=30)
+    ap.add_argument("--trials", type=int, default=30, help="number of trials for this worker")
     ap.add_argument("--data", default="data/processed/full")
-    ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--final-test", action="store_true", help="retrain best config, evaluate on test users, save model")
+    ap.add_argument("--seed", type=int, default=0, help="use a different seed on each worker")
+    ap.add_argument("--worker", default=None, help="name for this machine when splitting trials")
+    ap.add_argument("--max-hours", type=float, default=None, help="stop starting new trials after this long")
+    ap.add_argument("--final-test", action="store_true",
+                    help="after tuning, retrain the best config (across all workers), test it, and save it")
     args = ap.parse_args()
 
     space = yaml.safe_load(Path(args.space).read_text())
     data = load_dataset(args.data)
     tag = Path(args.data).name
-    log = Path("results/tuning") / f"{args.model}_{tag}.jsonl"
+    log = log_path(args.model, tag, args.worker)
 
-    trials = random_search(args.model, space, data, args.trials, log, seed=args.seed)
-    best = best_trial(trials)
-    print(f"\nBest of {len(trials)} trials: ndcg@100={best['val']['ndcg@100']:.4f} with {best['config']}")
-    print(f"Total tuning time: {trials[-1]['cumulative_time_s'] / 3600:.2f} h")
+    trials = random_search(args.model, space, data, args.trials, log, seed=args.seed,
+                           worker=args.worker, max_hours=args.max_hours)
+    if trials:
+        best = best_trial(trials)
+        print(f"\nThis worker: best of {len(trials)} trials ndcg@100={best['val']['ndcg@100']:.4f} "
+              f"with {best['config']}")
+        print(f"This worker's tuning time: {trials[-1]['cumulative_time_s'] / 3600:.2f} h  (log: {log})")
 
     if args.final_test:
-        t0 = time.time()
-        model = fit_model(build_model(args.model, **best["config"]), data)
-        test = evaluate(model, data.X_test_in, data.X_test_out)
-        out = {"model": args.model, "data": tag, "config": best["config"], "val": best["val"], "test": test,
-               "n_trials": len(trials), "time_s": time.time() - t0}
-        Path("results/final").mkdir(parents=True, exist_ok=True)
-        (Path("results/final") / f"{args.model}_{tag}.json").write_text(json.dumps(out, indent=2))
-        print(f"TEST: {json.dumps({k: round(v, 4) for k, v in test.items()})}")
-
-        if hasattr(model, "save"):
-            Path("results/models").mkdir(parents=True, exist_ok=True)
-            model_path = Path("results/models") / f"{args.model}_{tag}{getattr(model, 'file_ext', '')}"
-            model.save(model_path)
-            print(f"Saved trained model to {model_path}")
+        final_test(args.model, data, tag)
 
 
 if __name__ == "__main__":

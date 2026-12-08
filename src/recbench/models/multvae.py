@@ -65,7 +65,8 @@ class _Net(nn.Module):
             z = mu + torch.randn_like(mu) * torch.exp(0.5 * logvar) if self.training else mu
             kl = 0.5 * torch.sum(-logvar + logvar.exp() + mu.pow(2) - 1.0, dim=1).mean()
         else:
-            z, kl = h, torch.zeros((), device=x.device)
+            # Mult-DAE (as in the reference code): tanh at the bottleneck too.
+            z, kl = torch.tanh(h), torch.zeros((), device=x.device)
         return self.dec2(torch.tanh(self.dec1(z))), kl
 
 

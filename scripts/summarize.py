@@ -40,7 +40,8 @@ def main():
         vals = np.array([r["val"][args.metric] for r in trials])
         times = np.array([r["train_time_s"] + r["eval_time_s"] for r in trials])
         ax1.plot(np.arange(1, len(vals) + 1), expected_best_by_trials(vals), marker="o", ms=3, label=m)
-        ax2.plot(grid, expected_best_by_time(vals, times, grid), label=m)
+        own_grid = grid[grid <= times.sum() / 3600]
+        ax2.plot(own_grid, expected_best_by_time(vals, times, own_grid), label=m)
         devices = Counter(r.get("device", "unknown") for r in trials)
         print(f"{m:<12}{len(vals):>7}{vals.max():>16.4f}{times.sum() / 3600:>8.2f}  {dict(devices)}")
         if len(devices) > 1:

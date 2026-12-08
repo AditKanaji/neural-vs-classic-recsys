@@ -154,6 +154,6 @@ def expected_best_by_time(values: np.ndarray, times_s: np.ndarray, grid_h: np.nd
         best = np.maximum.accumulate(values[order])
         idx = np.searchsorted(done_at, grid_h, side="right") - 1
         out[p] = np.where(idx >= 0, best[np.clip(idx, 0, None)], np.nan)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)  # budgets too small for any trial -> NaN
-        return np.nanmean(out, 0)
+    # Only report budgets where every ordering has finished at least one trial; averaging
+    # over just the orderings that happened to start with a fast trial biases the curve.
+    return np.where(np.isnan(out).any(0), np.nan, out.mean(0))

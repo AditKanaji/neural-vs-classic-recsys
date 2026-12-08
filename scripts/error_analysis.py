@@ -35,6 +35,8 @@ CANDIDATES = [  # (label, model name, path)
     ("Mult-DAE", "multvae", "results/models/ablation_multdae_tanh.pt"),
 ]
 PAIRS = [("Mult-VAE (tuned)", "ALS (tuned)"), ("Mult-VAE (paper settings)", "Mult-DAE")]
+# left out of the plot only (nearly identical to the tuned Mult-VAE); still in the table and tests
+PLOT_EXCLUDE = {"Mult-VAE (paper settings)"}
 
 
 def per_user_ndcg(model, X_in, X_out, k=100, batch=2000):
@@ -114,18 +116,19 @@ def main():
     (out / "analysis").mkdir(parents=True, exist_ok=True)
     (out / "analysis" / "activity_groups.json").write_text(json.dumps({"groups": rows, "overall": overall}, indent=2))
 
-    fig, ax = plt.subplots(figsize=(9, 4.5))
+    plotted = [m for m in ndcg if m not in PLOT_EXCLUDE]
+    fig, ax = plt.subplots(figsize=(9, 4.6))
     x = np.arange(args.groups)
-    width = 0.8 / len(ndcg)
-    for i, m in enumerate(ndcg):
+    width = 0.8 / len(plotted)
+    for i, m in enumerate(plotted):
         means = [r["mean"][m] for r in rows]
         errs = [r["stderr"][m] for r in rows]
-        ax.bar(x + (i - (len(ndcg) - 1) / 2) * width, means, width, yerr=errs, capsize=2, label=m)
-    ax.set_xticks(x, [f"Q{r['group']}\n{r['likes_min']}-{r['likes_max']} likes" for r in rows])
-    ax.set(xlabel="test users grouped by activity (visible likes)", ylabel="mean test NDCG@100",
-           title="NDCG@100 by user activity (error bars: 1 standard error)")
+        ax.bar(x + (i - (len(plotted) - 1) / 2) * width, means, width, yerr=errs, capsize=2, label=m)
+    ax.set_xticks(x, [f"Q{r['group']}\n{r['likes_min']}\u2013{r['likes_max']} likes" for r in rows])
+    ax.set(xlabel="test users in five equal-size groups by activity (likes the model sees)",
+           ylabel="mean test NDCG@100", title="NDCG@100 by user activity (error bars: \u00b11 standard error)")
     ax.grid(axis="y", alpha=0.3)
-    ax.legend(fontsize=8)
+    ax.legend(fontsize=8, loc="upper left")
     fig.tight_layout()
     (out / "figures").mkdir(parents=True, exist_ok=True)
     path = out / "figures" / "error_by_activity.png"

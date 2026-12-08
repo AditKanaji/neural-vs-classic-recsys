@@ -20,17 +20,17 @@ from recbench.tuning import read_logs
 FIG = Path("results/figures")
 
 
-def scatter(ax, trials, x_key, color_key, title, logx=False):
+def scatter(ax, trials, x_key, color_key, title, xlabel, color_label, logx=False):
     xs = np.array([t["config"][x_key] for t in trials], dtype=float)
     ys = np.array([t["val"]["ndcg@100"] for t in trials])
     cs = np.array([t["config"][color_key] for t in trials])
     for c in sorted(set(cs)):
         m = cs == c
-        ax.scatter(xs[m], ys[m], s=22, label=f"{color_key}={c}")
+        ax.scatter(xs[m], ys[m], s=24, alpha=0.85, label=f"{color_label} = {c}")
     if logx:
         ax.set_xscale("log")
         ax.xaxis.set_minor_formatter(NullFormatter())  # avoid crowded minor tick labels
-    ax.set(xlabel=x_key, ylabel="validation NDCG@100", title=title)
+    ax.set(xlabel=xlabel, ylabel="validation NDCG@100", title=title)
     ax.grid(alpha=0.3)
     ax.legend(fontsize=7)
 
@@ -41,10 +41,15 @@ def hyperparam_figure():
         print("(skipping hyperparams.png: need tuning logs for both models)")
         return
     fig, axes = plt.subplots(2, 2, figsize=(10, 7))
-    scatter(axes[0, 0], als, "alpha", "k", "ALS: confidence weight alpha", logx=True)
-    scatter(axes[0, 1], als, "lam", "k", "ALS: regularization lambda", logx=True)
-    scatter(axes[1, 0], vae, "dropout", "hidden_dim", "Mult-VAE: input dropout")
-    scatter(axes[1, 1], vae, "lr", "hidden_dim", "Mult-VAE: learning rate", logx=True)
+    scatter(axes[0, 0], als, "alpha", "k", "ALS: confidence weight", "confidence weight \u03b1 (log scale)",
+            "factors k", logx=True)
+    scatter(axes[0, 1], als, "lam", "k", "ALS: regularization", "regularization \u03bb (log scale)",
+            "factors k", logx=True)
+    scatter(axes[1, 0], vae, "dropout", "hidden_dim", "Mult-VAE: input dropout", "input dropout rate",
+            "hidden units")
+    scatter(axes[1, 1], vae, "lr", "hidden_dim", "Mult-VAE: learning rate", "Adam learning rate (log scale)",
+            "hidden units", logx=True)
+    fig.suptitle("Validation score of each tuning trial (30 per model)", fontsize=11)
     fig.tight_layout()
     fig.savefig(FIG / "hyperparams.png", dpi=150)
     print(f"Saved {FIG / 'hyperparams.png'}")
@@ -62,7 +67,7 @@ def ablation_runs():
     for r in runs:
         p = r["params"]
         if p.get("anneal") is False:
-            out.append(("No annealing (beta = 1)", r["metrics"]))
+            out.append(("No annealing (\u03b2 = 1)", r["metrics"]))
         elif p.get("likelihood") == "gaussian":
             out.append(("Gaussian likelihood", r["metrics"]))
         elif p.get("variational") is False:
@@ -110,7 +115,7 @@ def main():
         lines.append(f"| {label} | {m['recall@20']:.4f} | {m['recall@50']:.4f} | {m['ndcg@100']:.4f} | "
                      f"{pub['ndcg@100']:.3f} |" if pub else
                      f"| {label} | {m['recall@20']:.4f} | {m['recall@50']:.4f} | {m['ndcg@100']:.4f} | - |")
-    Path("results/summary.md").write_text("\n".join(lines) + "\n")
+    Path("results/summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     print("Saved results/summary.md")
 
@@ -118,16 +123,25 @@ def main():
     if base and ablations:
         labels = ["Full model (paper settings)"] + [l for l, _ in ablations]
         vals = [base["ndcg@100"]] + [m["ndcg@100"] for _, m in ablations]
-        fig, ax = plt.subplots(figsize=(8, 4))
-        bars = ax.barh(labels[::-1], vals[::-1], color=["#888"] * len(ablations) + ["#d95f02"])
-        for b, v in zip(bars, vals[::-1]):
-            ax.text(v + 0.0005, b.get_y() + b.get_height() / 2, f"{v:.4f}", va="center", fontsize=8)
+        published = [PUBLISHED_ML20M["multvae"]["ndcg@100"]] + \
+                    [PUBLISHED_ML20M["multdae"]["ndcg@100"] if l.startswith("Mult-DAE") else None for l, _ in ablations]
+        fig, ax = plt.subplots(figsize=(8.5, 4.2))
+        y = np.arange(len(labels))[::-1]
+        ax.barh(y, vals, color=["#d95f02"] + ["#999999"] * len(ablations), height=0.65)
+        for yi, v in zip(y, vals):  # value labels inside the bars, so they never collide with markers
+            ax.text(v - 0.0006, yi, f"{v:.4f}", va="center", ha="right", fontsize=8, color="white",
+                    fontweight="bold")
+        pub_y = [yi for yi, p in zip(y, published) if p is not None]
+        pub_v = [p for p in published if p is not None]
+        ax.scatter(pub_v, pub_y, marker="D", s=40, color="black", zorder=3, label="Published value")
         if als:
             ax.axvline(als["ndcg@100"], ls="--", color="#1f77b4", label=f"Tuned ALS ({als['ndcg@100']:.4f})")
-            ax.legend(fontsize=8, loc="lower right")
-        ax.set_xlim(min(vals + ([als["ndcg@100"]] if als else [])) - 0.01, max(vals) + 0.008)
-        ax.set(xlabel="test NDCG@100", title="Mult-VAE ablations (one change each)")
+        ax.set_yticks(y, labels)
+        lo = np.floor((min(vals + ([als["ndcg@100"]] if als else [])) - 0.005) * 100) / 100
+        ax.set_xlim(lo, max(vals + pub_v) + 0.009)
+        ax.set(xlabel=f"test NDCG@100 (axis starts at {lo:.2f})", title="Mult-VAE ablations: one change each")
         ax.grid(axis="x", alpha=0.3)
+        ax.legend(fontsize=8, loc="center right")
         fig.tight_layout()
         fig.savefig(FIG / "ablations.png", dpi=150)
         print(f"Saved {FIG / 'ablations.png'}")
